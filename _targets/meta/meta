@@ -1,0 +1,7 @@
+name|type|data|command|depend|seed|path|time|size|bytes|format|repository|iteration|parent|children|seconds|warnings|error
+.Random.seed|object|91d8d546581997b6
+image_dir|stem|ba8dca24e61f87ef|461df0fff7921579|2c530c1562a7fbd1|-17708192||t20555.8329143767s|s74b|74|rds|local|vector|||0.003||
+image_paths|stem|502c24e2ee8c1e8d|c4f97d0e65ac2246|2c530c1562a7fbd1|918073772||t20555.8329146647s|s166b|166|rds|local|vector||image_paths_972d616c518521bf*image_paths_4c2ccfa44f91348b|0.01||
+features_d0570e1e790b3df2|branch|1d1365ec5fd9506e|66cea2c07946be42|bcb7f803a7132cf6|713514129||t20555.8332364168s|s28850b|28850|rds|local|vector|features||27.772||
+features_73174f045beb59a1|branch|e40f523fdaee81f6|66cea2c07946be42|bcb7f803a7132cf6|762226264||t20555.8335205359s|s17277b|17277|rds|local|vector|features||24.541||
+features|pattern|d3ccf74ec943d955|66cea2c07946be42||-477244766||||46127|rds|local|vector||features_d0570e1e790b3df2*features_73174f045beb59a1|52.313||

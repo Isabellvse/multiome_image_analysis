@@ -1,45 +1,50 @@
 # Created by use_targets().
-# Follow the comments below to fill in this target script.
-# Then follow the manual to check and run the pipeline:
-#   https://books.ropensci.org/targets/walkthrough.html#inspect-the-pipeline
 
 # Setup -------------------------------------------------------------------
-# Load packages required to define the pipeline:
 library(targets)
 library(tarchetypes)
 library(reticulate)
+library(purrr)
 
-# Define folder for python packages
-reticulate::py_config() 
-#reticulate::py_require(c("pandas", "scikit-image", "numpy", "matplotlib", "nd2reader"))
+reticulate::py_require(
+  c("pandas", "numpy", "scikit-image>=0.20.0", "scipy", 
+    "nd2reader", "matplotlib", "matplotlib-scalebar"),
+  python_version = "3.11"  # Use 3.11 instead of 3.12
+)
 
-# Restore renv packages
-#library(renv)
-#renv::restore() 
+reticulate::py_config()
 
-
-# Set target options:
 tar_option_set(
-  packages = c("tibble")), format = "qs"
-
+  packages = c("tibble")
+)
 
 # Functions ---------------------------------------------------------------
-# Source Python functions
-py_functions <- import_from_path("python_functions", path = "R")
-# Run the R scripts in the R/ folder with your custom functions:
 tar_source()
-# tar_source("other_functions.R") # Source other scripts as needed.
 
 # Workflow ----------------------------------------------------------------
-# Replace the target list below with your own:
-list(
+tar_plan(
   tar_target(
-    name = data,
-    command = tibble(x = rnorm(100), y = rnorm(100))
-    # format = "qs" # Efficient storage for general data objects.
+    image_paths,
+    c(
+      here::here("data_raw/Ins_Stat1_s2_1in50_LFD_001.nd2"),
+      here::here("data_raw/Ins_Stat1_s2_1in50_LFD_004.nd2")
+    )
+  ),
+  
+  tar_target(
+    image_dir,
+    {
+      dir.create("data/processed_images", showWarnings = FALSE)
+      "data/processed_images"
+    }
   ),
   tar_target(
-    name = model,
-    command = coefficients(lm(y ~ x, data = data))
+    features,
+    {
+      reticulate::source_python("R/python_functions.py")
+      reticulate::py_to_r(
+        extract_features(image_paths, image_dir))
+      },
+    pattern = map(image_paths)
+    )
   )
-)
