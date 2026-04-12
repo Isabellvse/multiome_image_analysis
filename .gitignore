@@ -3,3 +3,5 @@
 .RData
 .Ruserdata
 mamba_env
+data_raw
+data
