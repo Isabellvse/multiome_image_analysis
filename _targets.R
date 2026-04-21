@@ -26,7 +26,7 @@ tar_plan(
   tar_target(
     image_paths,
     list.files(here::here("data_raw/"), "*.nd2", recursive = T, full.names = T)
-  ),
+  ), 
   
   tar_target(
     image_dir,
