@@ -1,7 +1,20 @@
 name|type|data|command|depend|seed|path|time|size|bytes|format|repository|iteration|parent|children|seconds|warnings|error
-.Random.seed|object|91d8d546581997b6
-image_dir|stem|ba8dca24e61f87ef|461df0fff7921579|2c530c1562a7fbd1|-17708192||t20555.8329143767s|s74b|74|rds|local|vector|||0.003||
-image_paths|stem|502c24e2ee8c1e8d|c4f97d0e65ac2246|2c530c1562a7fbd1|918073772||t20555.8329146647s|s166b|166|rds|local|vector||image_paths_972d616c518521bf*image_paths_4c2ccfa44f91348b|0.01||
-features_d0570e1e790b3df2|branch|1d1365ec5fd9506e|66cea2c07946be42|bcb7f803a7132cf6|713514129||t20555.8332364168s|s28850b|28850|rds|local|vector|features||27.772||
-features_73174f045beb59a1|branch|e40f523fdaee81f6|66cea2c07946be42|bcb7f803a7132cf6|762226264||t20555.8335205359s|s17277b|17277|rds|local|vector|features||24.541||
-features|pattern|d3ccf74ec943d955|66cea2c07946be42||-477244766||||46127|rds|local|vector||features_d0570e1e790b3df2*features_73174f045beb59a1|52.313||
+image_dir|stem|ba8dca24e61f87ef|461df0fff7921579|2c530c1562a7fbd1|-17708192||t20558.5598380064s|s74b|74|rds|local|vector|||0.002||
+features_9e2cdbe6ec3c3649|branch||66cea2c07946be42|bcb7f803a7132cf6|-668024021||t20558.5598450325s||0|rds|local|vector|features||0.567||FileNotFoundError: [Errno 2] No such file or directory: 'Ins_Stat1_s2_1in50_LFD_001.nd2' Run `reticulate::py_last_error()` for details.
+.Random.seed|object|9f4cac284173b4c2
+image_paths|stem|2b775d478f9d4b8d|eb9831e3980b3654|2c530c1562a7fbd1|918073772||t20558.5602618046s|s212b|212|rds|local|vector||image_paths_a629ed0f46ae6a4e*image_paths_61185b4536a1171c*image_paths_b0b1f7d329336bc8*image_paths_77e70fed6568159f*image_paths_95e4e3741a7ebd22*image_paths_e0ea195d47f01257*image_paths_4f2ba2013af81402*image_paths_241a48b325320fa9*image_paths_e2798cc054c3dc7e*image_paths_db69700cd43cf5a5*image_paths_fde65f4eb6875c5c*image_paths_541b29ea2b12df85*image_paths_6974ab560101efa6*image_paths_287be9fc2ac56718|0.01||
+features_a2c41ab19f627e14|branch|8a02765f96ab65ea|66cea2c07946be42|bcb7f803a7132cf6|882345754||t20558.5605889347s|s28887b|28887|rds|local|vector|features||28.248||
+features_8762705a6d56d97e|branch|04d2e5731bdaf589|66cea2c07946be42|bcb7f803a7132cf6|-1466979845||t20558.5608418031s|s2447b|2447|rds|local|vector|features||21.841||
+features_aa1ac436636f090f|branch|82ab010274a6f0a8|66cea2c07946be42|bcb7f803a7132cf6|215689312||t20558.5611413503s|s15665b|15665|rds|local|vector|features||25.874||
+features_7103599aca25da47|branch|a14d87cc1c33e5d9|66cea2c07946be42|bcb7f803a7132cf6|-460920481||t20558.5614326666s|s17285b|17285|rds|local|vector|features||25.165||
+features_bd6b223a134b104e|branch|30229df01505efd1|66cea2c07946be42|bcb7f803a7132cf6|977842612||t20558.5617375796s|s24655b|24655|rds|local|vector|features||26.34||
+features_d8493e2707ad926c|branch|e666c7b310012052|66cea2c07946be42|bcb7f803a7132cf6|35500585||t20558.5647973824s|s14149b|14149|rds|local|vector|features||264.362||
+features_10046bb4d4641e4e|branch|f70ce701ae262333|66cea2c07946be42|bcb7f803a7132cf6|1281694997||t20558.5660164733s|s38095b|38095|rds|local|vector|features||105.321||
+features_979522a987423326|branch|f953bf9567f6215d|66cea2c07946be42|bcb7f803a7132cf6|-1751555610||t20558.5665070663s|s11506b|11506|rds|local|vector|features||42.382||
+features_8e85306e4938352e|branch|134165ca9e73680b|66cea2c07946be42|bcb7f803a7132cf6|693547531||t20558.5810252827s|s8092b|8092|rds|local|vector|features||1254.368||
+features_d019e5e8cbc3353e|branch|f02540e686581d45|66cea2c07946be42|bcb7f803a7132cf6|1448948883||t20558.5855716024s|s18992b|18992|rds|local|vector|features||392.796||
+features_db316064ca1b5ba5|branch|5172f82809991987|66cea2c07946be42|bcb7f803a7132cf6|835941106||t20558.585835485s|s9779b|9779|rds|local|vector|features||22.794||
+features_ae20e6d6a62b7e05|branch|32f7f6a60f0d745f|66cea2c07946be42|bcb7f803a7132cf6|-1727810145||t20558.585993526s|s44b|44|rds|local|vector|features||13.65||
+features_28283468d680c581|branch|32f7f6a60f0d745f|66cea2c07946be42|bcb7f803a7132cf6|1601072843||t20558.5861503328s|s44b|44|rds|local|vector|features||13.545||
+features_fe0869eba4bc3ef7|branch|32f7f6a60f0d745f|66cea2c07946be42|bcb7f803a7132cf6|-1873701413||t20558.5863107551s|s44b|44|rds|local|vector|features||13.856||
+features|pattern|f91d82ed6c90a0f9|66cea2c07946be42||-477244766||||189684|rds|local|vector||features_a2c41ab19f627e14*features_8762705a6d56d97e*features_aa1ac436636f090f*features_7103599aca25da47*features_bd6b223a134b104e*features_d8493e2707ad926c*features_10046bb4d4641e4e*features_979522a987423326*features_8e85306e4938352e*features_d019e5e8cbc3353e*features_db316064ca1b5ba5*features_ae20e6d6a62b7e05*features_28283468d680c581*features_fe0869eba4bc3ef7|2250.542||

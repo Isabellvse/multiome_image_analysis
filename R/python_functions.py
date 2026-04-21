@@ -173,13 +173,13 @@ def segment_all(prep_data):
 
     # Segmentation
     ins_mask, ins_labels, ins_th = segment_insulin(insulin_bg)
-    labels, expanded = segment_dapi(dapi_bg)
+    dapi_labels, expanded = segment_dapi(dapi_bg)
 
     output = {
         "ins_mask": ins_mask,
         "ins_labels": ins_labels,
         "ins_th": ins_th,
-        "labels": labels,
+        "dapi_labels": dapi_labels,
         "expanded": expanded,
     }
     return output
@@ -197,7 +197,7 @@ def extract_features(img_path, output_dir, plot=True):
 
     ins_mask = get_key_by_suffix(seg_data, "ins_mask")
     ins_labels = get_key_by_suffix(seg_data, "ins_labels")
-    labels = get_key_by_suffix(seg_data, "labels")
+    labels = get_key_by_suffix(seg_data, "dapi_labels")
     expanded = get_key_by_suffix(seg_data, "expanded")
 
     # insulin props
@@ -213,7 +213,7 @@ def extract_features(img_path, output_dir, plot=True):
     cells_mask = expanded > 0
     cells_in_islet = cells_mask & ins_mask
 
-    # Plot
+    # Plotting the areas 
     if plot:
         fig, ax = plt.subplots(1, 3, figsize=(20, 10))
 
@@ -292,6 +292,31 @@ def extract_features(img_path, output_dir, plot=True):
                 "cell_area": cell_in_islet.sum(),
             }
         )
+        
+    # Plotting The background area  
+    if plot:
+      plt.figure(figsize=(6, 6))
+      
+      plt.imshow(stat1_bg, cmap='gray')
+      
+      # --- background overlay (green, semi-transparent) ---
+      bg_overlay = np.zeros((*outside_mask.shape, 4))  # RGBA
+      bg_overlay[outside_mask] = [0, 1, 0, 0.25]
+      plt.imshow(bg_overlay)
+      plt.contour(islet_mask, colors='red', linewidths=0.5)
+      
+      plt.title("Area for background extraction")
+      plt.axis('off')
+      plt.tight_layout()
+
+      # If image path is inside a list
+      if isinstance(img_path, list):
+          img_path = img_path[0]
+
+      image_name = os.path.basename(img_path).replace(".nd2", ".png")
+      output_path = os.path.join(output_dir, f"background_{image_name}")
+      plt.savefig(output_path, dpi=300, bbox_inches="tight", pad_inches=0)
+      plt.close()
 
     # Make into dataframe
     df = pd.DataFrame(per_cell)
