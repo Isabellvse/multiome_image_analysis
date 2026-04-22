@@ -148,7 +148,168 @@ def segment_dapi(dapi):
     expanded = ski.segmentation.expand_labels(labels, distance=12)
 
     return labels, expanded
+  
+# ------ Generate images with channel colors ------------------
+def generate_full_images(img_path, output_dir, prep_data, seg_data):
+    """
+    Generate PNG images with channels colored:
+    - Insulin: Green
+    - DAPI: Blue
+    - STAT1: Red
+    
+    Parameters:
+    -----------
+    img_path : str
+        Path to the original ND2 image file
+    output_dir : str
+        Directory to save the zoomed islet images
+    prep_data : dict
+        Dictionary containing background-corrected images
+    seg_data : dict
+        Dictionary containing segmentation labels and masks
+    """
+    
+    # Extract data
+    insulin_bg = get_key_by_suffix(prep_data, "insulin_bg")
+    dapi_bg = get_key_by_suffix(prep_data, "dapi_bg")
+    stat1_bg = get_key_by_suffix(prep_data, "stat1_bg")
+    
+    # Get image name for file naming
+    if isinstance(img_path, list):
+        img_path = img_path[0]
+    image_name = os.path.basename(img_path).replace(".nd2", "")
+    
+    # Create composite RGB image: R=STAT1, G=Insulin, B=DAPI
+    rgb_image = np.stack([stat1_bg, insulin_bg, dapi_bg], axis=2)
+    rgb_image = rgb_image / rgb_image.max()  # Scale to 0-1
+    
+    # Create figure and plot
+    fig, ax = plt.subplots(1, 4, figsize = (20,5))
+    
+    # Create colored versions of each channel
+    stat1_colored = np.zeros_like(rgb_image)
+    stat1_colored[:, :, 0] = rgb_image[:, :, 0]  # Red only
+    
+    insulin_colored = np.zeros_like(rgb_image)
+    insulin_colored[:, :, 1] = rgb_image[:, :, 1]  # Green only
+    
+    dapi_colored = np.zeros_like(rgb_image)
+    dapi_colored[:, :, 2] = rgb_image[:, :, 2]  # Blue only
+    
+    # Then display them
+    ax[0].imshow(stat1_colored)
+    ax[0].set_title(f"STAT1", fontsize=14)
+    ax[0].axis('off')
+    
+    ax[1].imshow(insulin_colored)
+    ax[1].set_title(f"INSULIN", fontsize=14)
+    ax[1].axis('off')
+    
+    ax[2].imshow(dapi_colored)
+    ax[2].set_title(f"DAPI", fontsize=14)
+    ax[2].axis('off')
+    
+    ax[3].imshow(rgb_image)
+    ax[3].set_title(f"{image_name}", fontsize=14)
+    ax[3].axis('off')
+    
+    plt.tight_layout()
+    
+    # Save figure
+    output_filename = f"{image_name}.png"
+    output_path = os.path.join(output_dir, output_filename)
+    plt.savefig(output_path, dpi=300, bbox_inches='tight', pad_inches=0.1)
+    plt.close()
+    
+    print(f"Saved: {output_filename}")
 
+# ------ Generate zoomed islet images with channel colors -----
+
+def generate_islet_zoom_images(img_path, output_dir, prep_data, seg_data, padding=50):
+    """
+    Generate zoomed PNG images for each islet with channels colored:
+    - Insulin: Green
+    - DAPI: Blue
+    - STAT1: Red
+    
+    Parameters:
+    -----------
+    img_path : str
+        Path to the original ND2 image file
+    output_dir : str
+        Directory to save the zoomed islet images
+    prep_data : dict
+        Dictionary containing background-corrected images
+    seg_data : dict
+        Dictionary containing segmentation labels and masks
+    padding : int
+        Padding around islet bounding box in pixels (default=50)
+    """
+    
+    # Extract data
+    insulin_bg = get_key_by_suffix(prep_data, "insulin_bg")
+    dapi_bg = get_key_by_suffix(prep_data, "dapi_bg")
+    stat1_bg = get_key_by_suffix(prep_data, "stat1_bg")
+    ins_labels = get_key_by_suffix(seg_data, "ins_labels")
+    
+    # Get image name for file naming
+    if isinstance(img_path, list):
+        img_path = img_path[0]
+    image_name = os.path.basename(img_path).replace(".nd2", "")
+    
+    # Process each islet
+    islet_ids = np.unique(ins_labels)
+    islet_ids = islet_ids[islet_ids > 0]
+    
+    # Skip if no islets detected
+    if len(islet_ids) == 0:
+        print("Skipping: no islets detected")
+        return
+    
+    for islet_id in islet_ids:
+        islet_mask = ins_labels == islet_id
+        
+        # Get bounding box for this islet
+        coords = np.where(islet_mask)
+        if len(coords[0]) == 0:
+            continue
+        
+        y_min, y_max = coords[0].min(), coords[0].max()
+        x_min, x_max = coords[1].min(), coords[1].max()
+        
+        # Add padding
+        y_min = max(0, y_min - padding)
+        y_max = min(islet_mask.shape[0], y_max + padding)
+        x_min = max(0, x_min - padding)
+        x_max = min(islet_mask.shape[1], x_max + padding)
+        
+        # Crop images
+        dapi_crop = dapi_bg[y_min:y_max, x_min:x_max]
+        insulin_crop = insulin_bg[y_min:y_max, x_min:x_max]
+        stat1_crop = stat1_bg[y_min:y_max, x_min:x_max]
+        islet_mask_crop = islet_mask[y_min:y_max, x_min:x_max]
+        
+        # Create composite RGB image: R=STAT1, G=Insulin, B=DAPI
+        rgb_image = np.stack([stat1_crop, insulin_crop, dapi_crop], axis=2)
+        rgb_image = rgb_image / rgb_image.max()  # Scale to 0-1
+        
+        # Create figure and plot
+        fig, ax = plt.subplots(figsize=(10, 10))
+        
+        ax.imshow(rgb_image)
+        ax.contour(islet_mask_crop, colors='white', linewidths=1.5, linestyles='--')
+        ax.set_title(f"{image_name} - Islet {islet_id}", fontsize=14)
+        ax.axis('off')
+        
+        plt.tight_layout()
+        
+        # Save figure
+        output_filename = f"{image_name}_islet_{islet_id}.png"
+        output_path = os.path.join(output_dir, output_filename)
+        plt.savefig(output_path, dpi=300, bbox_inches='tight', pad_inches=0.1)
+        plt.close()
+        
+        print(f"Saved: {output_filename}")
 
 # ------ Master functions ----------------------------------------------------------
 ## Load and remove background ----
@@ -186,10 +347,16 @@ def segment_all(prep_data):
 
 
 ## Analyze image
-def extract_features(img_path, output_dir, plot=True):
+def extract_features(img_path, output_dir, out_dir_islets, out_dir_full, plot=True):
     prep_data = load_and_prep(img_path)
     seg_data = segment_all(prep_data)
-
+    
+    # Plot islets seperately
+    generate_islet_zoom_images(img_path, out_dir_islets, prep_data, seg_data, padding=50)
+    
+    # Plot full image
+    generate_full_images(img_path, out_dir_full, prep_data, seg_data)
+    
     # Get data
     insulin_bg = get_key_by_suffix(prep_data, "insulin_bg")
     dapi_bg = get_key_by_suffix(prep_data, "dapi_bg")
