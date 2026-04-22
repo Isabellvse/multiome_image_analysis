@@ -5,3 +5,6 @@
 mamba_env
 data_raw
 data
+.DS_store
+doc_files
+doc.html
