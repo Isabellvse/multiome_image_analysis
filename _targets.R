@@ -35,11 +35,25 @@ tar_plan(
     }
   ),
   tar_target(
+    image_dir_islet,
+    {
+      dir.create("data/islet_images", showWarnings = FALSE)
+      "data/islet_images"
+    }
+  ),
+  tar_target(
+    image_dir_full,
+    {
+      dir.create("data/full_images", showWarnings = FALSE)
+      "data/full_images"
+    }
+  ),
+  tar_target(
     features,
     {
       reticulate::source_python("R/python_functions.py")
       reticulate::py_to_r(
-        extract_features(image_paths, image_dir))
+        extract_features(image_paths, image_dir, image_dir_islet, image_dir_full))
       },
     pattern = map(image_paths)
     )
