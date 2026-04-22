@@ -1,0 +1,210 @@
+---
+title: "doc"
+format: html
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(targets)
+library(reactable)
+library(htmltools)
+library(shiny)
+source(here::here("R/functions.R"))
+files <- list.files(here::here("_targets/objects"), "features_*", recursive = T)
+data <- files |> 
+  purrr::map(targets::tar_read_raw) |> 
+  dplyr::bind_rows()|> 
+  dplyr::mutate(image = base::basename(image),
+                diet = stringr::str_extract(image, "[LH][F][D]"),
+                stat1 = dplyr::case_when(stat1_ratio > 1 ~ "positive",
+                                              stat1_ratio <= 1 ~"negative"),
+                id = paste0(image, "_", islet_id))
+```
+
+# Fraction of STAT1 positive cells total
+```{r}
+#| eval: false
+#| include: false
+data |> 
+  dplyr::mutate(exclude = dplyr::case_when(image == "HFD_001.nd2" & islet_id == 2 ~ "exclude",
+                                           image == "HFD_003.nd2" & islet_id %in% c(1,2,3) ~ "exclude",
+                                           image == "HFD_006.nd2" & islet_id == 2 ~ "exclude",
+                                           image == "HFD_008.nd2" & islet_id %in% c(4,5,6,8) ~"exclude",
+                                           image == "HFD_010.nd2" & islet_id %in% c(4,6) ~"exclude",
+                                           image == "HFD_014.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "HFD_016.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "HFD_019.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "LFD_001.nd2" & islet_id %in% c(3,5,6) ~"exclude",
+                                           image == "LFD_003.nd2" & islet_id %in% c(1) ~"exclude",
+                                           image == "LFD_004.nd2" & islet_id %in% c(1) ~"exclude",
+                                           image == "LFD_006.nd2" & islet_id %in% c(1,2,5,6,7,8,9,10) ~"exclude",
+                                           image == "LFD_007.nd2" & islet_id %in% c(3) ~"exclude",
+                                           image == "LFD_010.nd2" & islet_id %in% c(3,4) ~"exclude",
+                                           image == "LFD_015.nd2" & islet_id %in% c(3,4) ~"exclude",
+                                           image == "LFD_017.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "LFD_018.nd2" & islet_id %in% c(1,2) ~"exclude",
+                                           image == "LFD_019.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "LFD_020.nd2" & islet_id %in% c(2,3) ~"exclude",
+                                           .default = "keep")) |> 
+  dplyr::filter(!exclude == "exclude") |> 
+  dplyr::group_by(id, stat1, diet) |> 
+  dplyr::summarise(n = dplyr::n()) |> 
+  dplyr::ungroup() |> 
+  tidyr::pivot_wider(id_cols = c(id, diet), names_from = stat1, values_from = n) |> 
+  dplyr::mutate(total_count = negative + positive,
+                perc = base::round(positive / total_count, 2)*100) |> 
+  ggplot2::ggplot(ggplot2::aes(x = forcats::fct_relevel(diet, c("HFD", "LFD")), y = perc)) +
+  ggplot2::geom_boxplot() +
+  ggplot2::geom_point() +
+  ggplot2::labs(title = "Proportion of STAT1-positive beta cells per islet",
+                y = "% of STAT1 positive beta cells",
+                x = "Diet") +
+  my_theme()
+```
+
+```{r}
+df <- data |> 
+  dplyr::mutate(exclude = dplyr::case_when(image == "HFD_001.nd2" & islet_id == 2 ~ "exclude",
+                                           image == "HFD_003.nd2" & islet_id %in% c(1,2,3) ~ "exclude",
+                                           image == "HFD_006.nd2" & islet_id == 2 ~ "exclude",
+                                           image == "HFD_008.nd2" & islet_id %in% c(4,5,6,8) ~"exclude",
+                                           image == "HFD_010.nd2" & islet_id %in% c(4,6) ~"exclude",
+                                           image == "HFD_014.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "HFD_016.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "HFD_019.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "LFD_001.nd2" & islet_id %in% c(3,5,6) ~"exclude",
+                                           image == "LFD_003.nd2" & islet_id %in% c(1) ~"exclude",
+                                           image == "LFD_004.nd2" & islet_id %in% c(1) ~"exclude",
+                                           image == "LFD_006.nd2" & islet_id %in% c(1,2,5,6,7,8,9,10) ~"exclude",
+                                           image == "LFD_007.nd2" & islet_id %in% c(3) ~"exclude",
+                                           image == "LFD_010.nd2" & islet_id %in% c(3,4) ~"exclude",
+                                           image == "LFD_015.nd2" & islet_id %in% c(3,4) ~"exclude",
+                                           image == "LFD_017.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "LFD_018.nd2" & islet_id %in% c(1,2) ~"exclude",
+                                           image == "LFD_019.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "LFD_020.nd2" & islet_id %in% c(2,3) ~"exclude",
+                                           .default = "keep")) |> 
+  dplyr::group_by(id, exclude) |> 
+  dplyr::summarise(n = dplyr::n())
+```
+
+
+```{r}
+data |> 
+  dplyr::mutate(exclude = dplyr::case_when(
+                                           image == "HFD_001.nd2" ~ "exclude",
+                                           image == "HFD_002.nd2" ~ "exclude",
+                                           image == "HFD_003.nd2" ~ "exclude",
+                                           image == "HFD_004.nd2" ~ "exclude",
+                                           image == "HFD_005.nd2" ~ "exclude",
+                                           image == "HFD_006.nd2" ~ "exclude",
+                                           image == "HFD_008.nd2" ~ "exclude",
+                                           image == "HFD_009.nd2" ~ "exclude",
+                                           image == "HFD_010.nd2" ~ "exclude",
+                                           image == "HFD_011.nd2" ~ "exclude",
+                                           image == "HFD_012.nd2" ~ "exclude",
+                                           image == "HFD_013.nd2" ~ "exclude",
+                                           image == "HFD_014.nd2" ~ "exclude",
+                                           image == "HFD_015.nd2" ~ "exclude",
+                                           image == "HFD_020.nd2" ~ "exclude",
+                                           image == "LFD_001.nd2" & islet_id %in% c(3,5,6) ~"exclude",
+                                           image == "LFD_003.nd2" & islet_id %in% c(1) ~"exclude",
+                                           image == "LFD_004.nd2" & islet_id %in% c(1) ~"exclude",
+                                           image == "LFD_006.nd2" & islet_id %in% c(1,2,5,6,7,8,9,10) ~"exclude",
+                                           image == "LFD_007.nd2" & islet_id %in% c(3) ~"exclude",
+                                           image == "LFD_010.nd2" & islet_id %in% c(3,4) ~"exclude",
+                                           image == "LFD_015.nd2" & islet_id %in% c(3,4) ~"exclude",
+                                           image == "LFD_017.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "LFD_018.nd2" & islet_id %in% c(1,2) ~"exclude",
+                                           image == "LFD_019.nd2" & islet_id %in% c(2) ~"exclude",
+                                           image == "LFD_020.nd2" & islet_id %in% c(2,3) ~"exclude",
+                                           .default = "keep")) |> 
+  dplyr::filter(!exclude == "exclude") |> 
+  dplyr::group_by(id, stat1, diet) |> 
+  dplyr::summarise(n = dplyr::n()) |> 
+  dplyr::ungroup() |> 
+  tidyr::pivot_wider(id_cols = c(id, diet), names_from = stat1, values_from = n) |> 
+  dplyr::mutate(total_count = negative + positive,
+                perc = base::round(positive / total_count, 2)*100) |> 
+  ggplot2::ggplot(ggplot2::aes(x = forcats::fct_relevel(diet, c("HFD", "LFD")), y = perc)) +
+  ggplot2::geom_boxplot() +
+  ggplot2::geom_point() +
+  ggplot2::labs(title = "Proportion of STAT1-positive beta cells per islet",
+                y = "% of STAT1 positive beta cells",
+                x = "Diet") +
+  my_theme()
+```
+
+```{r}
+df |> dplyr::filter(diet == "LFD") |> 
+  dplyr::arrange(desc(perc))
+```
+
+
+```{r}
+#| include: false
+data_image <- data |> 
+  dplyr::select(image) |> 
+  dplyr::distinct() |> 
+  dplyr::mutate(image_name = stringr::str_replace(image, ".nd2", ".png"))
+```
+
+# LFD 
+```{r}
+#| echo: false
+
+reactable(
+  data_image |> 
+    dplyr::filter(base::grepl("LFD", image)),
+  columns = list(
+    image = colDef(width = 200),
+    image_name = colDef(cell = function(value) {
+      # Small thumbnail in table
+      image <- img(src = sprintf("data/full_images/%s", value), 
+                   style = "height: 80px; cursor: pointer;",
+                   alt = value,
+                   onclick = sprintf("
+                     var modal = document.createElement('div');
+                     modal.style.cssText = 'position:fixed;top:0;left:0;width:100%%;height:100%%;background:rgba(0,0,0,0.7);display:flex;justify-content:center;align-items:center;z-index:9999;';
+                     var img = document.createElement('img');
+                     img.src = 'data/full_images/%s';
+                     img.style.cssText = 'max-width:90%%;max-height:90%%;cursor:pointer;';
+                     img.onclick = function() { modal.remove(); };
+                     modal.appendChild(img);
+                     document.body.appendChild(modal);
+                   ", value))
+      tagList(div(style = "display: inline-block; width: 150px", image))
+    })
+  ))
+```
+
+# HFD
+```{r}
+#| echo: false
+
+reactable(
+  data_image |> 
+    dplyr::filter(base::grepl("HFD", image)),
+  columns = list(
+    image = colDef(width = 200),
+    image_name = colDef(cell = function(value) {
+      # Small thumbnail in table
+      image <- img(src = sprintf("data/full_images/%s", value), 
+                   style = "height: 80px; cursor: pointer;",
+                   alt = value,
+                   onclick = sprintf("
+                     var modal = document.createElement('div');
+                     modal.style.cssText = 'position:fixed;top:0;left:0;width:100%%;height:100%%;background:rgba(0,0,0,0.7);display:flex;justify-content:center;align-items:center;z-index:9999;';
+                     var img = document.createElement('img');
+                     img.src = 'data/full_images/%s';
+                     img.style.cssText = 'max-width:90%%;max-height:90%%;cursor:pointer;';
+                     img.onclick = function() { modal.remove(); };
+                     modal.appendChild(img);
+                     document.body.appendChild(modal);
+                   ", value))
+      tagList(div(style = "display: inline-block; width: 150px", image))
+    })
+  ))
+```
+
