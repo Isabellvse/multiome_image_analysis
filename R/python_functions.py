@@ -67,8 +67,6 @@ def pixel_size(path, default=1.0):
 
 
 # ------ Background removal ------------------------------------------------------
-
-
 def plot_background(img, bg, img_c, ax):
 
     ax[0].imshow(img, cmap="gray")
@@ -102,8 +100,6 @@ def remove_background(img, radius=100, scale=0.25, plot_bg=False, ax=None):
 
 
 # ------ Segmentation ------------------------------------------------------------
-
-
 def segment_insulin(insulin):
 
     th = ski.filters.threshold_yen(insulin)

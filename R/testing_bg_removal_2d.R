@@ -9,6 +9,7 @@ iterative_baseline <- function(img, n_iter = 30L, window = 15L) {
     baseline <- np$minimum(smooth, img)
   }
   
+  
   return(baseline)
 }
 

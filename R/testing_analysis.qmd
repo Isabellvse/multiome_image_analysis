@@ -1,0 +1,653 @@
+---
+title: "testing_analysis"
+format: html
+---
+
+```{r}
+Sys.setenv(UV_OFFLINE=1)
+reticulate::py_require(
+  c("pandas", "numpy", "scikit-image>=0.20.0", "scipy", 
+    "nd2reader", "matplotlib", "pyhere", "microfilm"),
+  python_version = "3.11"
+)
+
+reticulate::source_python("R/functions.py")
+```
+
+```{python}
+from pyhere import here
+res = extract_features(img_path = str(here("data_raw/HFD_019.nd2")), 
+                       islet_dir = str(here("data/test/")),
+                       full_dir = str(here("data/test/")),
+                       process_dir = str(here("data/test/")))
+```
+
+
+```{python}
+import nd2reader as nd
+from scipy import ndimage as scipy
+from pyhere import here
+import numpy as np
+import skimage as ski
+import matplotlib.pyplot as plt
+from microfilm.microplot import microshow
+```
+
+## Load data
+
+```{python}
+img = nd.ND2Reader(str(here("data_raw/HFD_017.nd2")))
+```
+
+
+
+```{python}
+img = nd.ND2Reader(str(here("data_raw/Ins_stat1_s4_1in200_HFD_007.nd2")))
+
+frame = img.get_frame_2D(c = 0, z = 0, t = 0)
+img_np = np.array(frame)
+img_np = img_np.astype("float32")
+img.close()
+```
+
+## Plot raw image
+```{python}
+plt.figure(figsize=(15,15), dpi = 300)
+plt.imshow(img_np, cmap='grey')
+plt.axis('off')
+plt.title('Raw image')
+plt.show()
+```
+
+## Iterative average
+```{python}
+def iterative_average(img, n_iter=10, window=15, epsilon=0.5):
+    baseline = img.copy()
+    
+    for i in range(n_iter):
+        baseline_prev = baseline.copy()
+        
+        smooth = scipy.uniform_filter(baseline, size=window)
+        baseline = np.minimum(smooth, img)
+        
+        change = np.sum(np.abs(baseline - baseline_prev)) / baseline.size
+        
+        if change <= epsilon:
+            print(f'Change is {epsilon}, iterations {i}')
+            break
+    
+    return baseline
+```
+ 
+```{python}
+baseline = iterative_average(img_np, n_iter=1000, window=100, epsilon=0.05)
+corrected = img_np- baseline
+```
+
+```{python}
+# Extract one row
+row_idx = 50
+raw = img_np[row_idx, :]
+base = baseline[row_idx, :]
+corr = corrected[row_idx, :]
+# max and minumum
+y_min = min(raw.min(), base.min(), corr.min())
+y_max = max(raw.max(), base.max(), corr.max())
+# plot all
+fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+
+# Top row: images
+axes[0,0].imshow(img_np, cmap='grey')
+axes[0,0].set_title("Raw")
+axes[0,0].axis('off')
+
+axes[0,1].imshow(baseline, cmap='grey')
+axes[0,1].set_title("Background")
+axes[0,1].axis('off')
+
+axes[0,2].imshow(corrected, cmap='grey')
+axes[0,2].set_title("Corrected")
+axes[0,2].axis('off')
+
+# Bottom row: combined line plot (span all 3 columns)
+ax_bottom = plt.subplot(2, 1, 2)
+ax_bottom.plot(raw, color="lightgrey", label="Raw")
+ax_bottom.plot(base, color="red", label="Background")
+ax_bottom.plot(corr, color="lightblue", label="Corrected")
+ax_bottom.set_ylim(y_min, y_max)
+ax_bottom.legend()
+ax_bottom.tick_params(left=False, bottom=False, labelleft=False, labelbottom=False)
+
+plt.tight_layout()
+plt.savefig(
+  str(here("data/test/IA_background_removal_1in200.png")),
+  dpi = 500,
+  bbox_inches = "tight"
+)
+```
+
+## Load all images, and save as combined image
+
+```{python}
+img = nd.ND2Reader(str(here("data_raw/HFD_017.nd2")))
+channels = []
+for c in range(3):
+    frame = img.get_frame_2D(c=c, z=0, t=0)
+    channels.append(np.array(frame, dtype="float32"))
+img.close()
+
+image_stack = np.stack(channels, axis=0)
+
+# Now apply background correction
+corrected_stack = []
+for c in range(image_stack.shape[0]):
+    baseline = iterative_average(image_stack[c], n_iter=100, window=100, epsilon=0.05)
+    corrected = image_stack[c] - baseline
+    corrected_stack.append(corrected)
+
+corrected_stack = np.stack(corrected_stack, axis=0)
+
+microim = microshow(images=corrected_stack, fig_scaling=5, cmaps=['pure_blue', 'pure_green', 'pure_red'])
+microim.savefig(str(here("data/test/overlay_2.png")), bbox_inches='tight', pad_inches=0, dpi=500)
+```
+
+## Segment insulin
+
+```{python}
+ins_mask, ins_labels, ins_th = segment_insulin(corrected_stack[1])
+dapi_labels, expanded = segment_dapi(corrected_stack[0])
+
+output = {
+    "ins_mask": ins_mask,
+    "ins_labels": ins_labels,
+    "ins_th": ins_th,
+    "dapi_labels": dapi_labels,
+    "expanded": expanded,
+}
+```
+
+### plot islets
+```{python}
+islet_ids = np.unique(ins_labels)
+islet_ids = islet_ids[islet_ids > 0]
+```
+
+```{python}
+padding = 50
+for islet_id in islet_ids:
+  islet_mask = ins_labels == islet_id
+    
+  # Get bounding box for this islet
+  coords = np.where(islet_mask)
+  if len(coords[0]) == 0:
+      continue
+  
+  y_min, y_max = coords[0].min(), coords[0].max()
+  x_min, x_max = coords[1].min(), coords[1].max()
+  
+  # Add padding
+  y_min = max(0, y_min - padding)
+  y_max = min(islet_mask.shape[0], y_max + padding)
+  x_min = max(0, x_min - padding)
+  x_max = min(islet_mask.shape[1], x_max + padding)
+  
+  # crop all dimensions
+  cropped = corrected_stack[:, y_min:y_max, x_min:x_max]
+  
+  microim = microshow(images=cropped, 
+                      fig_scaling=5, 
+                      cmaps=['pure_blue', 'pure_green', 'pure_red'])
+  
+  microim.savefig(str(here(f"data/test/islet_crop_{islet_id}.png")), 
+                  bbox_inches='tight', 
+                  pad_inches=0, 
+                  dpi=500)
+```
+
+```{python}
+padding = 50
+from microfilm import microplot
+for islet_id in islet_ids:
+  islet_mask = ins_labels == islet_id
+    
+  # Get bounding box for this islet
+  coords = np.where(islet_mask)
+  if len(coords[0]) == 0:
+      continue
+  
+  y_min, y_max = coords[0].min(), coords[0].max()
+  x_min, x_max = coords[1].min(), coords[1].max()
+  
+  # Add padding
+  y_min = max(0, y_min - padding)
+  y_max = min(islet_mask.shape[0], y_max + padding)
+  x_min = max(0, x_min - padding)
+  x_max = min(islet_mask.shape[1], x_max + padding)
+  
+  # crop all dimensions
+  cropped = corrected_stack[:, y_min:y_max, x_min:x_max]
+  
+  # Create individual channel visualizations
+  ch0 = microplot.microshow(images=[cropped[0]], cmaps=['pure_blue'], label_text='NUCLEI')
+  ch1 = microplot.microshow(images=[cropped[1]], cmaps=['pure_green'], label_text='INSULIN')
+  ch2 = microplot.microshow(images=[cropped[2]], cmaps=['pure_red'], label_text='STAT1')
+  
+  # Create combined visualization
+  combined = microplot.microshow(images=cropped, cmaps=['pure_blue', 'pure_green', 'pure_red'],
+                                 label_text='Combined')
+  ch0ch2 = microplot.microshow(images=[cropped[0], cropped[2]], cmaps=['pure_blue', 'pure_red'], 
+                               label_text='DAPI and STAT1')
+
+  
+  # Arrange in a panel (3 channels + 1 combined)
+  micropanel = microplot.Micropanel(rows=2, cols=4, figsize=[16, 8])
+  micropanel.add_element(pos=[0, 0], microim=ch0)
+  micropanel.add_element(pos=[0, 1], microim=ch1)
+  micropanel.add_element(pos=[0, 2], microim=ch2)
+  micropanel.add_element(pos=[0, 3], microim=combined)
+  micropanel.add_element(pos=[1, 0], microim=ch0ch2)
+  
+  micropanel.savefig(str(here(f"data/test/islet_panel_{islet_id}.png")), 
+                     bbox_inches='tight', 
+                     pad_inches=0, 
+                     dpi=500)
+```
+
+```{python}
+padding = 50
+from microfilm import microplot
+
+for islet_id in islet_ids:
+    islet_mask = ins_labels == islet_id
+    
+    # Get bounding box for this islet
+    coords = np.where(islet_mask)
+    if len(coords[0]) == 0:
+        continue
+    
+    y_min, y_max = coords[0].min(), coords[0].max()
+    x_min, x_max = coords[1].min(), coords[1].max()
+    
+    # Add padding
+    y_min = max(0, y_min - padding)
+    y_max = min(islet_mask.shape[0], y_max + padding)
+    x_min = max(0, x_min - padding)
+    x_max = min(islet_mask.shape[1], x_max + padding)
+    
+    # crop all dimensions
+    cropped = corrected_stack[:, y_min:y_max, x_min:x_max]
+    
+    # Threshold channel 2
+    cropped_thresholded = cropped.copy()
+    cropped_thresholded[2] = np.where(cropped[2] > 100, cropped[2], 0)
+    
+    # Create individual channel visualizations
+    ch0 = microplot.microshow(images=[cropped[0]], cmaps=['pure_blue'], label_text='NUCLEI')
+    ch1 = microplot.microshow(images=[cropped[1]], cmaps=['pure_green'], label_text='INSULIN')
+    ch2 = microplot.microshow(images=[cropped_thresholded[2]], cmaps=['pure_red'], label_text='STAT1')
+    
+    # Create combined visualization
+    combined = microplot.microshow(images=cropped_thresholded, cmaps=['pure_blue', 'pure_green', 'pure_red'],
+                                   label_text='Combined')
+    ch0ch2 = microplot.microshow(images=[cropped[0], cropped_thresholded[2]], cmaps=['pure_blue', 'pure_red'], 
+                                 label_text='DAPI and STAT1')
+    
+    # Arrange in a panel (3 channels + 1 combined)
+    micropanel = microplot.Micropanel(rows=2, cols=4, figsize=[16, 8])
+    micropanel.add_element(pos=[0, 0], microim=ch0)
+    micropanel.add_element(pos=[0, 1], microim=ch1)
+    micropanel.add_element(pos=[0, 2], microim=ch2)
+    micropanel.add_element(pos=[0, 3], microim=combined)
+    micropanel.add_element(pos=[1, 0], microim=ch0ch2)
+    
+    micropanel.savefig(str(here(f"data/test/islet_panel_{islet_id}.png")), 
+                       bbox_inches='tight', 
+                       pad_inches=0, 
+                       dpi=500)
+```
+
+
+
+```{python}
+fig, ax = plt.subplots(figsize=(10, 5))
+ax.hist(image_stack[2].flatten(), bins = 100, color='blue', alpha=0.7)
+ax.set_xlabel('Intensity')
+ax.set_ylabel('Frequency')
+ax.set_title('Channel 0 (DAPI) - Pixel Distribution')
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+np.median(corrected_stack[2].flatten())
+```
+
+```{python}
+import skimage.io
+skimage.io.imsave(str(here("data/test/channel_2.tif")), image_stack[2])
+```
+
+
+### 1:200
+```{python}
+img = nd.ND2Reader(str(here("data_raw/Ins_stat1_s4_1in200_HFD_007.nd2")))
+
+channels = []
+for c in range(3):
+    frame = img.get_frame_2D(c=c, z=0, t=0)
+    channels.append(np.array(frame, dtype="float32"))
+img.close()
+
+image_stack = np.stack(channels, axis=0)
+
+# Now apply background correction
+corrected_stack = []
+for c in range(image_stack.shape[0]):
+    baseline = iterative_average(image_stack[c], n_iter=100, window=100, epsilon=0.05)
+    corrected = image_stack[c] - baseline
+    corrected_stack.append(corrected)
+
+corrected_stack = np.stack(corrected_stack, axis=0)
+
+
+ins_mask, ins_labels, ins_th = segment_insulin(corrected_stack[1])
+dapi_labels, expanded = segment_dapi(corrected_stack[2])
+
+islet_ids = np.unique(ins_labels)
+islet_ids = islet_ids[islet_ids > 0]
+
+
+padding = 50
+from microfilm import microplot
+
+
+for islet_id in islet_ids:
+    islet_mask = ins_labels == islet_id
+    
+    # Get bounding box for this islet
+    coords = np.where(islet_mask)
+    if len(coords[0]) == 0:
+        continue
+    
+    y_min, y_max = coords[0].min(), coords[0].max()
+    x_min, x_max = coords[1].min(), coords[1].max()
+    
+    # Add padding
+    y_min = max(0, y_min - padding)
+    y_max = min(islet_mask.shape[0], y_max + padding)
+    x_min = max(0, x_min - padding)
+    x_max = min(islet_mask.shape[1], x_max + padding)
+    
+    # crop all dimensions
+    cropped = corrected_stack[:, y_min:y_max, x_min:x_max]
+    
+    # Create individual channel visualizations
+    ch0 = microplot.microshow(images=[cropped[2]], cmaps=['pure_magenta'], label_text='NUCLEI')
+    ch1 = microplot.microshow(images=[cropped[1]], cmaps=['pure_green'], label_text='INSULIN')
+    ch2 = microplot.microshow(images=[cropped[0]], cmaps=['pure_cyan'], label_text='STAT1')
+    
+    # Create combined visualization
+    combined = microplot.microshow(images=cropped, cmaps=['pure_cyan', 'pure_green', 'pure_magenta'],
+                                   label_text='Combined')
+    ch0ch2 = microplot.microshow(images=[cropped[2], cropped[0]], cmaps=['pure_magenta', 'pure_cyan'], 
+                                 label_text='DAPI and STAT1')
+    
+    # Arrange in a panel (3 channels + 1 combined)
+    micropanel = microplot.Micropanel(rows=2, cols=4, figsize=[16, 8])
+    micropanel.add_element(pos=[0, 0], microim=ch0)
+    micropanel.add_element(pos=[0, 1], microim=ch1)
+    micropanel.add_element(pos=[0, 2], microim=ch2)
+    micropanel.add_element(pos=[0, 3], microim=combined)
+    micropanel.add_element(pos=[1, 0], microim=ch0ch2)
+    
+    micropanel.savefig(str(here(f"data/test/islet_panel_1in200_{islet_id}.png")), 
+                       bbox_inches='tight', 
+                       pad_inches=0, 
+                       dpi=500)
+
+```
+
+```{python}
+# Load image
+img = nd.ND2Reader(str(here("data_raw/Ins_stat1_s4_1in200_HFD_012.nd2")))
+channels = []
+for c in range(3):
+    frame = img.get_frame_2D(c=c, z=0, t=0)
+    channels.append(np.array(frame, dtype="float32"))
+img.close()
+
+image_stack = np.stack(channels, axis=0)
+
+# Apply background correction
+corrected_stack = []
+for c in range(image_stack.shape[0]):
+    baseline = iterative_average(image_stack[c], n_iter=100, window=100, epsilon=0.05)
+    corrected = image_stack[c] - baseline
+    corrected_stack.append(corrected)
+
+corrected_stack = np.stack(corrected_stack, axis=0)
+
+# === Plot background correction for STAT1 (channel 0) ===
+row_idx = 50
+raw = image_stack[0, row_idx, :]
+baseline = iterative_average(image_stack[0], n_iter=100, window=100, epsilon=0.05)
+base = baseline[row_idx, :]
+corr = corrected_stack[0, row_idx, :]
+
+# Max and minimum
+y_min = min(raw.min(), base.min(), corr.min())
+y_max = max(raw.max(), base.max(), corr.max())
+
+# Plot all
+fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+
+# Top row: images
+axes[0, 0].imshow(image_stack[0], cmap='grey')
+axes[0, 0].set_title("Raw STAT1")
+axes[0, 0].axis('off')
+
+axes[0, 1].imshow(baseline, cmap='grey')
+axes[0, 1].set_title("Background")
+axes[0, 1].axis('off')
+
+axes[0, 2].imshow(corrected_stack[0], cmap='grey')
+axes[0, 2].set_title("Corrected STAT1")
+axes[0, 2].axis('off')
+
+# Bottom row: combined line plot
+ax_bottom = plt.subplot(2, 1, 2)
+ax_bottom.plot(raw, color="lightgrey", label="Raw")
+ax_bottom.plot(base, color="red", label="Background")
+ax_bottom.plot(corr, color="lightblue", label="Corrected")
+ax_bottom.set_ylim(y_min, y_max)
+ax_bottom.legend()
+ax_bottom.tick_params(left=False, bottom=False, labelleft=False, labelbottom=False)
+
+plt.tight_layout()
+plt.savefig(
+    str(here("data/test/IA_background_removal_1in200.png")),
+    dpi=500,
+    bbox_inches="tight"
+)
+
+# === Segment and plot islets ===
+ins_mask, ins_labels, ins_th = segment_insulin(corrected_stack[1])
+dapi_labels, expanded = segment_dapi(corrected_stack[2])
+islet_ids = np.unique(ins_labels)
+islet_ids = islet_ids[islet_ids > 0]
+
+padding = 50
+
+for islet_id in islet_ids:
+    islet_mask = ins_labels == islet_id
+    
+    # Get bounding box for this islet
+    coords = np.where(islet_mask)
+    if len(coords[0]) == 0:
+        continue
+    
+    y_min, y_max = coords[0].min(), coords[0].max()
+    x_min, x_max = coords[1].min(), coords[1].max()
+    
+    # Add padding
+    y_min = max(0, y_min - padding)
+    y_max = min(islet_mask.shape[0], y_max + padding)
+    x_min = max(0, x_min - padding)
+    x_max = min(islet_mask.shape[1], x_max + padding)
+    
+    # Crop all dimensions
+    cropped = corrected_stack[:, y_min:y_max, x_min:x_max]
+    
+    # Create individual channel visualizations (colorblind-friendly)
+    ch0 = microplot.microshow(images=[cropped[2]], cmaps=['pure_blue'], label_text='NUCLEI')
+    ch1 = microplot.microshow(images=[cropped[1]], cmaps=['pure_green'], label_text='INSULIN')
+    ch2 = microplot.microshow(images=[cropped[0]], cmaps=['pure_red'], label_text='STAT1')
+    
+    # Create combined visualization
+    combined = microplot.microshow(images=cropped, cmaps=['pure_red', 'pure_green', 'pure_blue'],
+                                   label_text='Combined')
+    ch0ch2 = microplot.microshow(images=[cropped[2], cropped[0]], cmaps=['pure_blue', 'pure_red'], 
+                                 label_text='DAPI and STAT1')
+    
+    # Arrange in a panel
+    micropanel = microplot.Micropanel(rows=2, cols=4, figsize=[16, 8])
+    micropanel.add_element(pos=[0, 0], microim=ch0)
+    micropanel.add_element(pos=[0, 1], microim=ch1)
+    micropanel.add_element(pos=[0, 2], microim=ch2)
+    micropanel.add_element(pos=[0, 3], microim=combined)
+    micropanel.add_element(pos=[1, 0], microim=ch0ch2)
+    
+    micropanel.savefig(str(here(f"data/test/islet_panel_1in200_{islet_id}.png")), 
+                       bbox_inches='tight', 
+                       pad_inches=0, 
+                       dpi=500)
+                       
+    microim = microshow(images=corrected_stack, 
+    fig_scaling=5, 
+    cmaps=['pure_red', 'pure_green', 'pure_blue'])
+    
+    microim.savefig(str(here("data/test/1in200_full_image.png")), 
+    bbox_inches='tight', 
+    pad_inches=0, dpi=500)
+```
+
+```{python}
+# Load image
+img = nd.ND2Reader(str(here("data_raw/HFD_017.nd2")))
+channels = []
+for c in range(3):
+    frame = img.get_frame_2D(c=c, z=0, t=0)
+    channels.append(np.array(frame, dtype="float32"))
+img.close()
+
+image_stack = np.stack(channels, axis=0)
+
+# Apply background correction
+corrected_stack = []
+for c in range(image_stack.shape[0]):
+    baseline = iterative_average(image_stack[c], n_iter=100, window=100, epsilon=0.05)
+    corrected = image_stack[c] - baseline
+    corrected_stack.append(corrected)
+
+corrected_stack = np.stack(corrected_stack, axis=0)
+
+# === Plot background correction for STAT1 (channel 0) ===
+row_idx = 50
+raw = image_stack[2, row_idx, :]
+baseline = iterative_average(image_stack[2], n_iter=100, window=100, epsilon=0.05)
+base = baseline[row_idx, :]
+corr = corrected_stack[2, row_idx, :]
+
+# Max and minimum
+y_min = min(raw.min(), base.min(), corr.min())
+y_max = max(raw.max(), base.max(), corr.max())
+
+# Plot all
+fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+
+# Top row: images
+axes[0, 0].imshow(image_stack[2], cmap='grey')
+axes[0, 0].set_title("Raw STAT1")
+axes[0, 0].axis('off')
+
+axes[0, 1].imshow(baseline, cmap='grey')
+axes[0, 1].set_title("Background")
+axes[0, 1].axis('off')
+
+axes[0, 2].imshow(corrected_stack[2], cmap='grey')
+axes[0, 2].set_title("Corrected STAT1")
+axes[0, 2].axis('off')
+
+# Bottom row: combined line plot
+ax_bottom = plt.subplot(2, 1, 2)
+ax_bottom.plot(raw, color="lightgrey", label="Raw")
+ax_bottom.plot(base, color="red", label="Background")
+ax_bottom.plot(corr, color="lightblue", label="Corrected")
+ax_bottom.set_ylim(y_min, y_max)
+ax_bottom.legend()
+ax_bottom.tick_params(left=False, bottom=False, labelleft=False, labelbottom=False)
+
+plt.tight_layout()
+plt.savefig(
+    str(here("data/test/IA_background_removal_1in50.png")),
+    dpi=500,
+    bbox_inches="tight"
+)
+
+# === Segment and plot islets ===
+ins_mask, ins_labels, ins_th = segment_insulin(corrected_stack[1])
+dapi_labels, expanded = segment_dapi(corrected_stack[0])
+islet_ids = np.unique(ins_labels)
+islet_ids = islet_ids[islet_ids > 0]
+
+padding = 50
+
+for islet_id in islet_ids:
+    islet_mask = ins_labels == islet_id
+    
+    # Get bounding box for this islet
+    coords = np.where(islet_mask)
+    if len(coords[0]) == 0:
+        continue
+    
+    y_min, y_max = coords[0].min(), coords[0].max()
+    x_min, x_max = coords[1].min(), coords[1].max()
+    
+    # Add padding
+    y_min = max(0, y_min - padding)
+    y_max = min(islet_mask.shape[0], y_max + padding)
+    x_min = max(0, x_min - padding)
+    x_max = min(islet_mask.shape[1], x_max + padding)
+    
+    # Crop all dimensions
+    cropped = corrected_stack[:, y_min:y_max, x_min:x_max]
+    
+    # Create individual channel visualizations (colorblind-friendly)
+    ch0 = microplot.microshow(images=[cropped[0]], cmaps=['pure_blue'], label_text='NUCLEI')
+    ch1 = microplot.microshow(images=[cropped[1]], cmaps=['pure_green'], label_text='INSULIN')
+    ch2 = microplot.microshow(images=[cropped[2]], cmaps=['pure_red'], label_text='STAT1')
+    
+    # Create combined visualization
+    combined = microplot.microshow(images=cropped, cmaps=['pure_blue', 'pure_green', 'pure_red'],
+                                   label_text='Combined')
+    ch0ch2 = microplot.microshow(images=[cropped[0], cropped[2]], cmaps=['pure_blue', 'pure_red'], 
+                                 label_text='DAPI and STAT1')
+    
+    # Arrange in a panel
+    micropanel = microplot.Micropanel(rows=2, cols=4, figsize=[16, 8])
+    micropanel.add_element(pos=[0, 0], microim=ch0)
+    micropanel.add_element(pos=[0, 1], microim=ch1)
+    micropanel.add_element(pos=[0, 2], microim=ch2)
+    micropanel.add_element(pos=[0, 3], microim=combined)
+    micropanel.add_element(pos=[1, 0], microim=ch0ch2)
+    
+    micropanel.savefig(str(here(f"data/test/islet_panel_1in50_{islet_id}.png")), 
+                       bbox_inches='tight', 
+                       pad_inches=0, 
+                       dpi=500)
+                       
+    microim = microshow(images=corrected_stack, fig_scaling=5, 
+    cmaps=['pure_blue', 'pure_green', 'pure_red'])
+    microim.savefig(str(here("data/test/1in50_full_image.png")), bbox_inches='tight', pad_inches=0, dpi=500)
+```
+
